@@ -76,6 +76,11 @@ DEFAULT_HF_DIR = os.environ.get(
     "GEMMA4_HF_DIR", f"{ROOT}/../output/gemma4-e2b/hf_model")
 fp16 = np.float16
 
+# Palettization group size (set from --group-size in main; default 32 for
+# backward compat with existing int4/int8 builds; use 1 for per-channel
+# 6-bit per §38cj-bis/ter which passes 12/12 free-running).
+PALETTE_GROUP_SIZE = 32
+
 
 # ============================================================
 # HF model loading (mirrors build_verify_chunks.py)
@@ -388,7 +393,7 @@ def _trace_and_convert_stateful(
         t = time.time()
         op_cfg = OpPalettizerConfig(
             mode="kmeans", nbits=quantize_nbits,
-            granularity="per_grouped_channel", group_size=32,
+            granularity="per_grouped_channel", group_size=PALETTE_GROUP_SIZE,
         )
         mlmodel = palettize_weights(mlmodel, OptimizationConfig(global_config=op_cfg))
         print(f"    palettized int{quantize_nbits} in {time.time()-t:.1f}s")
@@ -901,8 +906,8 @@ def main():
                     help="Override HF model path (skip auto-download)")
     ap.add_argument("--ctx", type=int, default=None,
                     help="Context length (default: registry default)")
-    ap.add_argument("--nbits", type=int, default=4, choices=[0, 4, 8],
-                    help="Palettization (0 = fp16, 4 = INT4, 8 = INT8)")
+    ap.add_argument("--nbits", type=int, default=4, choices=[0, 4, 6, 8],
+                    help="Palettization (0 = fp16, 4 = INT4, 6 = INT6, 8 = INT8)")
     ap.add_argument("--only-chunk", type=int, default=None, choices=[1, 2, 3, 4],
                     help="Smoke test: convert only one chunk and stop. "
                          "Useful for first runs on Mac Studio to validate "
@@ -969,7 +974,14 @@ def main():
                     help="AWQ scaling exponent. 0=no migration, 1=full "
                          "outlier migration into weights. Default 0.5 "
                          "(AWQ paper sweet spot).")
+    ap.add_argument("--group-size", type=int, default=32,
+                    help="Palettization group size (per_grouped_channel). "
+                         "Default 32. Use 1 for true per-channel (§38cj-bis: "
+                         "6-bit per-channel passes 12/12 free-running).")
     args = ap.parse_args()
+
+    global PALETTE_GROUP_SIZE
+    PALETTE_GROUP_SIZE = args.group_size
 
     if args.ctx is None:
         if args.model in MODEL_REGISTRY:
