@@ -30,6 +30,20 @@ python build_verify_chunks.py --model gemma4-e2b --ctx 2048
 python build_verify_chunks.py --model gemma4-e4b --ctx 2048
 ```
 
+### Shared E4B weights in this workspace
+
+Use the existing Hugging Face cache instead of copying the E4B weights into
+`output/gemma4-e4b/hf_model`. From the `CoreML-LLM` directory, the cached snapshot is:
+
+```bash
+HF_DIR=../.hf_hub_cache/models--google--gemma-4-E4B-it/snapshots/ee0ef6023621cff504d758262d4e04895a5af4a2
+```
+
+Pass this directory to conversion commands accepting `--hf-dir` or `--model-path`.
+`output/gemma4-e4b/hf_model/model.safetensors` is a relative symlink to that cached
+snapshot's weights, preserving existing local paths without another 14.89 GiB
+copy. Keep the shared cache available while using that link.
+
 ### One-shot on-device bundle (for the CoreMLLLMChat Example app)
 
 `build_verify_chunks.py` alone produces only the 4 `.mlpackage` files. The
